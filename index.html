@@ -102,7 +102,17 @@ nav.tabs button.active{ background:var(--grad); color:#fff; }
 
 /* Liste */
 .list-toolbar{ display:flex; gap:8px; margin-bottom:14px; }
-.list-toolbar input{ flex:1; min-width:0; }
+.search-wrap{ position:relative; flex:1; min-width:0; }
+.search-wrap input{ padding-right:42px; }
+input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-search-decoration{ -webkit-appearance:none; appearance:none; }
+#search-clear{ position:absolute; right:7px; top:50%; transform:translateY(-50%); width:30px; height:30px; flex:none; border:none; border-radius:50%; background:rgba(255,255,255,.12); color:var(--text); font-size:13px; cursor:pointer; }
+.spk{ width:38px; height:38px; flex:none; display:inline-grid; place-items:center; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,.08); color:var(--text); cursor:pointer; padding:0; }
+.spk svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.spk.sm{ width:30px; height:30px; margin-left:8px; vertical-align:middle; } .spk.sm svg{ width:15px; height:15px; }
+.spk-card{ position:absolute; top:12px; right:14px; }
+.spk.playing{ background:var(--accent); border-color:var(--accent); }
+.ipa{ font-size:18px; font-weight:400; color:var(--accent2); margin-top:8px; letter-spacing:0; }
+.list-toolbar input{ min-width:0; }
 .list-toolbar select{ width:auto; flex:0 0 88px; padding-left:10px; padding-right:6px; }
 .list-toolbar button{ flex:0 0 46px; border:1px solid var(--line); background:var(--surface2); color:var(--text); border-radius:12px; font-size:18px; cursor:pointer; }
 .word-list{ display:flex; flex-direction:column; gap:10px; }
@@ -361,7 +371,7 @@ body.sheet-open{ overflow:hidden; }
       </form>
 
       <div class="list-toolbar">
-        <input type="search" id="search-input" placeholder="Kart ara…">
+        <div class="search-wrap"><input type="search" id="search-input" placeholder="Kelime ara…" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" id="search-clear" aria-label="Aramayı temizle" hidden>✕</button></div>
         <select id="export-format"><option value="xlsx">.xlsx</option><option value="csv">.csv</option></select>
         <button id="btn-export" title="Dışa aktar" aria-label="Dışa aktar">⬇</button>
       </div>
@@ -376,7 +386,7 @@ body.sheet-open{ overflow:hidden; }
         <div class="progress-bar" style="margin-bottom:18px"><div class="progress-bar-fill" id="study-progress-fill" style="width:0%"></div></div>
         <div class="card-stage">
           <div class="flashcard" id="flashcard">
-            <div class="face front"><span class="tag">Kelime</span><div class="face-in"><div id="card-term"></div><div class="ex-box" id="card-exf" hidden></div></div><span class="tap">Çevirmek için dokun</span></div>
+            <div class="face front"><span class="tag">Kelime</span><button type="button" class="spk spk-card" id="card-spk" aria-label="Seslendir" hidden><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button><div class="face-in"><div id="card-term"></div><div class="ipa" id="card-ipa" hidden></div><div class="ex-box" id="card-exf" hidden></div></div><span class="tap">Çevirmek için dokun</span></div>
             <div class="face back"><span class="tag">Anlamı</span><div class="face-in"><div id="card-def"></div><div class="ex-box" id="card-ext" hidden></div></div></div>
           </div>
         </div>
@@ -977,7 +987,16 @@ function renderList(){
 
   const query = $('search-input').value.trim().toLowerCase();
   if(query){
-    scoped = scoped.filter(w => w.term.toLowerCase().includes(query) || w.def.toLowerCase().includes(query) || (w.ex||'').toLowerCase().includes(query));
+    // Sadece ana kelimede ara; tam eşleşme > başlayan > kelime başı > içeren
+    const rank = w=>{
+      const t = w.term.toLowerCase().trim().replace(/^(to|a|an|the)\s+/,'');
+      const full = w.term.toLowerCase().trim();
+      if(t===query || full===query) return 0;
+      if(t.startsWith(query) || full.startsWith(query)) return 1;
+      if((' '+full).includes(' '+query)) return 2;
+      return full.includes(query) ? 3 : 9;
+    };
+    scoped = scoped.map(w=>({w, r:rank(w)})).filter(x=>x.r<9).sort((a,b)=>a.r-b.r).map(x=>x.w);
   }
 
   if(scoped.length === 0){
@@ -1010,7 +1029,7 @@ function renderList(){
     return `
     <div class="word-item ${w.learned ? 'learned' : ''}">
       <div class="meta">
-        <div class="term">${escapeHtml(w.term)} ${activeDeckId==='all' ? `<span class="deck-label">· ${escapeHtml(deckName(w.deckId))}</span>` : ''}</div>
+        <div class="term">${escapeHtml(w.term)}<button type="button" class="spk sm" data-say="${escapeHtml(w.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button> ${activeDeckId==='all' ? `<span class="deck-label">· ${escapeHtml(deckName(w.deckId))}</span>` : ''}</div>
         <div class="def">${escapeHtml(w.def)}</div>
         ${w.ex ? `<div class="ex">${exHtml(w.ex, w.term)}${w.exTr ? ` <span class="ex-tr">— ${escapeHtml(w.exTr)}</span>` : ''}</div>` : (w.exTr ? `<div class="ex-tr">${escapeHtml(w.exTr)}</div>` : '')}
       </div>
@@ -1057,7 +1076,8 @@ function renderList(){
     });
   });
 }
-$('search-input').addEventListener('input', renderList);
+$('search-input').addEventListener('input', ()=>{ $('search-clear').hidden = !$('search-input').value; renderList(); });
+$('search-clear').addEventListener('click', ()=>{ const i = $('search-input'); i.value = ''; $('search-clear').hidden = true; renderList(); i.focus(); });
 
 function pushStats(w){
   if(!w) return;
@@ -1083,13 +1103,16 @@ function startStudy(){
   studyIndex = 0;
   renderStudyCard();
 }
-const cardExF = $('card-exf'), cardExT = $('card-ext');
+const cardExF = $('card-exf'), cardExT = $('card-ext'), cardSpk = $('card-spk'), cardIpa = $('card-ipa');
 let backTimer = null, pendingBack = null;
-function setCardText(term, def, exFront, exTr){
+function setCardText(term, def, exFront, exTr, speak){
   // Ön yüz hemen güncellenir. Arka yüz, kart kapanana kadar eski cevabı gösterir;
   // yeni kelimenin cevabı kapanırken görünmez.
   clearTimeout(backTimer); backTimer = null; pendingBack = null;
   cardTermEl.textContent = term;
+  cardSpk.hidden = !speak; cardSpk.dataset.say = term;
+  cardIpa.hidden = true; cardIpa.textContent = '';
+  if(speak) getPhon(term).then(ph=>{ if(cardSpk.dataset.say === term && ph && ph.ipa){ cardIpa.textContent = ph.ipa; cardIpa.hidden = false; } });
   cardExF.innerHTML = exFront || ''; cardExF.hidden = !exFront;
   const applyBack = ()=>{
     backTimer = null; pendingBack = null;
@@ -1121,7 +1144,7 @@ function renderStudyCard(){
     return;
   }
   const w = studyQueue[studyIndex % studyQueue.length];
-  setCardText(w.term, w.def, exHtml(w.ex, w.term), w.exTr);
+  setCardText(w.term, w.def, exHtml(w.ex, w.term), w.exTr, true);
   const learnedCount = total - remaining;
   studyPositionEl.textContent = `${learnedCount}/${total} öğrenildi · ${remaining} kaldı · ${activeDeckId==='all' ? 'Tümü' : deckName(activeDeckId)}`;
   studyProgressFill.style.width = (learnedCount/total*100) + '%';
@@ -1171,6 +1194,64 @@ $('btn-reset-progress').addEventListener('click', async ()=>{
   for(const part of chunk(ids, 100)){
     await run(()=>sb.from('words').update({ learned:false }).in('id', part), ()=>softRefresh(true));
   }
+});
+
+/* ---------- Seslendirme ve okunuş ---------- */
+// Ses: tarayıcının kendi sesleri (API anahtarı gerekmez). Okunuş + insan sesi: ücretsiz dictionaryapi.dev
+const phonCache = new Map();
+let phonStore = {};
+try{ phonStore = JSON.parse(localStorage.getItem('kk_phon') || '{}'); }catch(e){}
+function cleanTerm(t){ return String(t).trim().replace(/^(to|a|an|the)\s+/i,''); }
+function getPhon(term){
+  const k = cleanTerm(term).toLowerCase();
+  if(!/^[a-z][a-z'-]*$/.test(k)) return Promise.resolve(null);   // kalıplar için okunuş aranmaz
+  if(k in phonStore) return Promise.resolve(phonStore[k]);
+  if(phonCache.has(k)) return phonCache.get(k);
+  const pr = (async ()=>{
+    try{
+      const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(k));
+      let val = null;
+      if(r.ok){
+        const d = await r.json();
+        const ph = (d[0] && d[0].phonetics) || [];
+        const ipa = (d[0] && d[0].phonetic) || (ph.find(x=>x.text) || {}).text || '';
+        let audio = (ph.find(x=>x.audio && /-us\./.test(x.audio)) || ph.find(x=>x.audio) || {}).audio || '';
+        if(audio.startsWith('//')) audio = 'https:' + audio;
+        val = { ipa, audio };
+      } else if(r.status !== 404){ phonCache.delete(k); return null; }
+      phonStore[k] = val;
+      try{ localStorage.setItem('kk_phon', JSON.stringify(phonStore)); }catch(e){}
+      return val;
+    }catch(e){ phonCache.delete(k); return null; }
+  })();
+  phonCache.set(k, pr);
+  return pr;
+}
+let curAudio = null;
+function speak(term){
+  const text = String(term).trim();
+  if(!text) return;
+  try{ speechSynthesis.cancel(); }catch(e){}
+  if(curAudio){ curAudio.pause(); curAudio = null; }
+  const tts = ()=>{
+    if(!('speechSynthesis' in window)){ toast('Bu tarayıcı seslendirmeyi desteklemiyor', true); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = 0.9;
+    const v = speechSynthesis.getVoices().find(v=>/^en[-_]US/i.test(v.lang));
+    if(v) u.voice = v;
+    speechSynthesis.speak(u);
+  };
+  const cached = phonStore[cleanTerm(text).toLowerCase()];
+  if(cached && cached.audio){
+    const a = new Audio(cached.audio); curAudio = a;
+    a.onerror = tts;
+    a.play().catch(tts);
+  } else tts();
+}
+cardSpk.addEventListener('click', e=>{ e.stopPropagation(); speak(cardSpk.dataset.say); });
+document.addEventListener('click', e=>{
+  const b = e.target.closest('.spk[data-say]');
+  if(b){ e.stopPropagation(); speak(b.dataset.say); }
 });
 
 /* ---------- Analiz paneli (Test / Yaz) ---------- */
@@ -1244,7 +1325,7 @@ function renderTestQuestion(){
 
   testBody.innerHTML = statsPanel('test') + `
     <div class="test-progress">Soru ${testIndex+1} / ${testQuestions.length} · Puan: ${testScore}</div>
-    <div class="test-question">${escapeHtml(q.term)}</div>
+    <div class="test-question">${escapeHtml(q.term)}<button type="button" class="spk sm" data-say="${escapeHtml(q.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
     <div class="test-options">
       ${options.map(o=>`<button data-id="${o.id}">${escapeHtml(o.def)}</button>`).join('')}
     </div>`;
@@ -1357,8 +1438,8 @@ function checkWrite(skipped){
   $('write-feedback').innerHTML = `
     <div class="write-feedback">
       ${ok
-        ? `<div class="ok">✓ Doğru!</div><div class="answer">${escapeHtml(w.term)}</div>`
-        : `<div class="no">✗ ${skipped ? 'Cevap' : 'Doğrusu'}:</div><div class="answer">${escapeHtml(w.term)}</div>
+        ? `<div class="ok">✓ Doğru!</div><div class="answer">${escapeHtml(w.term)}<button type="button" class="spk sm" data-say="${escapeHtml(w.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>`
+        : `<div class="no">✗ ${skipped ? 'Cevap' : 'Doğrusu'}:</div><div class="answer">${escapeHtml(w.term)}<button type="button" class="spk sm" data-say="${escapeHtml(w.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
            ${skipped ? '' : `<div class="typed">Senin yazdığın: ${escapeHtml(typed.trim())}</div>`}`}
       ${exampleHtml(w)}
     </div>`;
