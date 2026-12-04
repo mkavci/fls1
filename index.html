@@ -139,12 +139,21 @@ nav.tabs button.active{ background:var(--grad); color:#fff; }
 .add-form{
   position:fixed; z-index:60; left:0; right:0; bottom:0; max-width:560px; margin:0 auto;
   background:var(--surface); border:1px solid var(--line); border-bottom:none; border-radius:26px 26px 0 0;
+  max-height:92vh; overflow-y:auto; overscroll-behavior:contain;
   padding:18px 18px calc(18px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px;
   transform:translateY(110%); transition:transform .3s cubic-bezier(.2,.8,.2,1); visibility:hidden;
 }
 .add-form.open{ transform:none; visibility:visible; }
 .sheet-head{ display:flex; justify-content:space-between; align-items:center; font-size:18px; margin-bottom:2px; }
 .sheet-head button{ background:var(--surface2); border:none; color:var(--muted); width:34px; height:34px; border-radius:50%; cursor:pointer; }
+.add-form.kb{ gap:8px; padding-top:12px; }
+.add-form.kb .sheet-tip{ display:none; }
+body.sheet-open{ overflow:hidden; }
+.stats{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:4px; }
+.stats div{ background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:10px 4px; text-align:center; }
+.stats b{ display:block; font-size:20px; font-weight:800; }
+.stats span{ font-size:11px; color:var(--muted); }
+.weak-btn{ width:100%; margin-bottom:14px; background:rgba(255,107,129,.12); color:var(--bad); border:1px solid rgba(255,107,129,.35); border-radius:12px; padding:11px; font-weight:700; font-size:14px; cursor:pointer; }
 .sheet-tip{ font-size:12.5px; color:var(--muted); line-height:1.5; }
 
 /* Çalış */
@@ -152,19 +161,20 @@ nav.tabs button.active{ background:var(--grad); color:#fff; }
 .progress-bar{ height:6px; background:rgba(255,255,255,.08); border-radius:6px; overflow:hidden; }
 .progress-bar-fill{ height:100%; background:linear-gradient(90deg,var(--accent2),var(--accent)); border-radius:6px; transition:width .3s; }
 .hint{ font-size:13px; color:var(--muted); margin:10px 0 14px; }
-.card-stage{ perspective:1400px; height:340px; height:clamp(300px,50svh,430px); margin:0 auto 18px; }
-.flashcard{ position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .55s cubic-bezier(.4,.2,.2,1); cursor:pointer; }
-.flashcard.flipped{ transform:rotateY(180deg); }
+.card-stage{ -webkit-perspective:1400px; perspective:1400px; height:340px; height:clamp(300px,50svh,430px); margin:0 auto 18px; }
+.flashcard{ -webkit-transition:-webkit-transform .55s cubic-bezier(.4,.2,.2,1); -webkit-transform-style:preserve-3d; position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .55s cubic-bezier(.4,.2,.2,1); cursor:pointer; }
+.flashcard.flipped{ -webkit-transform:rotateY(180deg); transform:rotateY(180deg); }
 .face{
   position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:28px;
   display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
-  padding:38px 24px 42px; overflow:auto; box-shadow:0 26px 50px -14px rgba(0,0,0,.65);
+  padding:38px 24px 42px; -webkit-transform:translateZ(0); box-shadow:0 26px 50px -14px rgba(0,0,0,.65);
 }
 .face.front{
   background:radial-gradient(120% 90% at 0% 0%,#2C3A80 0%,transparent 60%),linear-gradient(160deg,#1B2450,#10163A);
   border:1px solid rgba(255,255,255,.12); font-size:clamp(32px,9vw,46px); font-weight:800; letter-spacing:-.5px; line-height:1.15;
 }
-.face.back{ transform:rotateY(180deg); background:var(--grad); color:#fff; font-size:clamp(26px,7.5vw,36px); font-weight:700; line-height:1.2; }
+.face-in{ width:100%; max-height:100%; overflow-y:auto; }
+.face.back{ -webkit-transform:rotateY(180deg); transform:rotateY(180deg); background:var(--grad); color:#fff; font-size:clamp(26px,7.5vw,36px); font-weight:700; line-height:1.2; }
 .face .tag,.face .tap{ font-weight:500; letter-spacing:0; }
 .face .tag{ position:absolute; top:18px; left:22px; font-size:12px; font-weight:600; color:var(--muted); }
 .face.back .tag{ color:rgba(255,255,255,.7); }
@@ -254,7 +264,6 @@ nav.tabs button.active{ background:var(--grad); color:#fff; }
 .toast.err{ background:var(--bad); color:#fff; border-color:transparent; }
 .loading-note{ text-align:center; padding:60px 0; color:var(--muted); font-size:14px; }
 @media (max-width:520px){ .test-options{ grid-template-columns:1fr; } }
-@media (prefers-reduced-motion:reduce){ *{ transition:none !important; } }
 </style>
 </head>
 <body>
@@ -367,8 +376,8 @@ nav.tabs button.active{ background:var(--grad); color:#fff; }
         <div class="progress-bar" style="margin-bottom:18px"><div class="progress-bar-fill" id="study-progress-fill" style="width:0%"></div></div>
         <div class="card-stage">
           <div class="flashcard" id="flashcard">
-            <div class="face front"><span class="tag">Kelime</span><div id="card-term"></div><div class="ex-box" id="card-exf" hidden></div><span class="tap">Çevirmek için dokun</span></div>
-            <div class="face back"><span class="tag">Anlamı</span><div id="card-def"></div><div class="ex-box" id="card-ext" hidden></div></div>
+            <div class="face front"><span class="tag">Kelime</span><div class="face-in"><div id="card-term"></div><div class="ex-box" id="card-exf" hidden></div></div><span class="tap">Çevirmek için dokun</span></div>
+            <div class="face back"><span class="tag">Anlamı</span><div class="face-in"><div id="card-def"></div><div class="ex-box" id="card-ext" hidden></div></div></div>
           </div>
         </div>
         <div class="study-controls">
@@ -446,6 +455,7 @@ let activeDeckId = 'all';
 let editingId = null;
 let recoveryMode = /type=recovery/.test(location.hash);
 let channel = null;
+let modeStatsOk = true;
 let entering = false;
 let migrateDismissed = false;
 
@@ -482,7 +492,7 @@ function exHtml(ex, term){
 function deckName(id){ const d = decks.find(x=>x.id===id); return d ? d.name : 'Genel'; }
 function getScopedWords(){ return activeDeckId === 'all' ? words : words.filter(w=>w.deckId === activeDeckId); }
 const mapDeck = r => ({ id:r.id, name:r.name });
-const mapWord = r => ({ id:r.id, term:r.term, def:r.definition, deckId:r.deck_id, learned:!!r.learned, correct:r.correct||0, wrong:r.wrong||0, ex:r.example||'', exTr:r.example_tr||'' });
+const mapWord = r => ({ id:r.id, term:r.term, def:r.definition, deckId:r.deck_id, learned:!!r.learned, correct:r.correct||0, wrong:r.wrong||0, ex:r.example||'', exTr:r.example_tr||'', tc:r.test_correct||0, tw:r.test_wrong||0, wc:r.write_correct||0, ww:r.write_wrong||0 });
 
 let toastTimer = null;
 function toast(msg, isErr){
@@ -676,7 +686,8 @@ async function fetchAll(table){
 async function loadAll(){
   const [d, w] = await Promise.all([fetchAll('decks'), fetchAll('words')]);
   decks = d.map(mapDeck);
-  words = w.map(mapWord);
+  { const seen = new Set(); words = w.map(mapWord).filter(x=>!seen.has(x.id) && seen.add(x.id)); }
+  if(w.length) modeStatsOk = ('test_correct' in w[0]);
   if(decks.length === 0){
     const first = { id: uid(), name: 'Genel' };
     const { error } = await sb.from('decks').insert({ id:first.id, user_id:user.id, name:first.name });
@@ -895,19 +906,18 @@ function renderDeckBar(){
     btn.addEventListener('click', async e=>{
       e.stopPropagation();
       const d = decks.find(x=>x.id===btn.dataset.deck);
-      const target = decks.find(x=>x.id!==d.id && x.name.toLowerCase()==='genel') || decks.find(x=>x.id!==d.id);
       const count = words.filter(w=>w.deckId===d.id).length;
       const msg = count > 0
-        ? `"${d.name}" destesini silmek istiyor musun? İçindeki ${count} kelime "${target.name}" destesine taşınacak.`
+        ? `"${d.name}" destesi ve içindeki ${count} kelime KALICI olarak silinecek. Bu işlem geri alınamaz. Devam edilsin mi?`
         : `"${d.name}" destesini silmek istiyor musun?`;
       if(!confirm(msg)) return;
-      words.forEach(w=>{ if(w.deckId===d.id) w.deckId = target.id; });
+      words = words.filter(w=>w.deckId!==d.id);
       decks = decks.filter(x=>x.id!==d.id);
       if(activeDeckId===d.id) activeDeckId = 'all';
       renderAll();
       const ok = await run(async ()=>{
         if(count > 0){
-          const r1 = await sb.from('words').update({ deck_id:target.id }).eq('deck_id', d.id);
+          const r1 = await sb.from('words').delete().eq('deck_id', d.id);
           if(r1.error) return r1;
         }
         return sb.from('decks').delete().eq('id', d.id);
@@ -1051,7 +1061,9 @@ $('search-input').addEventListener('input', renderList);
 
 function pushStats(w){
   if(!w) return;
-  run(()=>sb.from('words').update({ learned:w.learned, correct:w.correct, wrong:w.wrong }).eq('id', w.id));
+  const patch = { learned:w.learned, correct:w.correct, wrong:w.wrong };
+  if(modeStatsOk) Object.assign(patch, { test_correct:w.tc||0, test_wrong:w.tw||0, write_correct:w.wc||0, write_wrong:w.ww||0 });
+  run(()=>sb.from('words').update(patch).eq('id', w.id));
 }
 
 /* =====================================================================
@@ -1161,14 +1173,44 @@ $('btn-reset-progress').addEventListener('click', async ()=>{
   }
 });
 
+/* ---------- Analiz paneli (Test / Yaz) ---------- */
+function modeNums(w, kind){
+  if(!modeStatsOk) return [w.correct||0, w.wrong||0];
+  return kind === 'test' ? [w.tc||0, w.tw||0] : [w.wc||0, w.ww||0];
+}
+function weakWords(kind){
+  return getScopedWords().filter(w=>{ const [a,b] = modeNums(w,kind); return b > a; })
+    .sort((p,q)=>{ const x=modeNums(p,kind), y=modeNums(q,kind); return (y[1]-y[0])-(x[1]-x[0]); });
+}
+function statsPanel(kind){
+  const pool = getScopedWords();
+  let c=0, x=0, tried=0, known=0;
+  pool.forEach(w=>{ const [a,b] = modeNums(w,kind); c+=a; x+=b; if(a+b>0) tried++; if(a>0 && a>=b) known++; });
+  const rate = (c+x) ? Math.round(c/(c+x)*100) : 0;
+  const weak = weakWords(kind).length;
+  return `<div class="stats">
+      <div><b>${pool.length}</b><span>Toplam</span></div>
+      <div><b>${tried}</b><span>Denenen</span></div>
+      <div><b>${known}</b><span>Bilinen</span></div>
+      <div><b>%${rate}</b><span>Başarı</span></div>
+    </div>
+    <div class="progress-bar" style="margin:10px 0 ${weak?10:16}px"><div class="progress-bar-fill" style="width:${pool.length ? known/pool.length*100 : 0}%"></div></div>
+    ${weak ? `<button type="button" class="weak-btn" id="btn-weak-${kind}">Zorlandığım ${weak} kelimeyle başla</button>` : ''}
+    ${modeStatsOk ? '' : '<div class="sheet-tip" style="text-align:center">Test/Yaz ayrı analizi için SQL güncellemesi gerekli; şimdilik genel sonuç gösteriliyor.</div>'}`;
+}
+function bindWeak(kind, fn){
+  const b = $('btn-weak-'+kind);
+  if(b) b.addEventListener('click', ()=>fn(weakWords(kind)));
+}
+
 /* =====================================================================
    TEST MODU
    ===================================================================== */
 const testBody = $('test-body');
 let testQuestions = [], testIndex = 0, testScore = 0, answered = false;
 
-function startTest(){
-  const pool = getScopedWords();
+function startTest(list){
+  const pool = list || getScopedWords();
   if(words.length < 4){
     testBody.innerHTML = '<div class="empty-note">Test modu için en az 4 kelime eklemelisin (tüm desteler dahil).</div>';
     return;
@@ -1184,13 +1226,14 @@ function startTest(){
 function renderTestQuestion(){
   answered = false;
   if(testIndex >= testQuestions.length){
-    testBody.innerHTML = `
+    testBody.innerHTML = statsPanel('test') + `
       <div class="test-result">
         <div class="hint">Sonuç</div>
         <div class="score">${testScore} / ${testQuestions.length}</div>
         <button id="btn-retest">↺ Tekrar Test Ol</button>
       </div>`;
-    $('btn-retest').addEventListener('click', startTest);
+    $('btn-retest').addEventListener('click', ()=>startTest());
+    bindWeak('test', startTest);
     return;
   }
   const q = testQuestions[testIndex];
@@ -1199,13 +1242,14 @@ function renderTestQuestion(){
   const wrongPool = shuffle(candidatePool).slice(0,3);
   const options = shuffle([q, ...wrongPool]);
 
-  testBody.innerHTML = `
+  testBody.innerHTML = statsPanel('test') + `
     <div class="test-progress">Soru ${testIndex+1} / ${testQuestions.length} · Puan: ${testScore}</div>
     <div class="test-question">${escapeHtml(q.term)}</div>
     <div class="test-options">
       ${options.map(o=>`<button data-id="${o.id}">${escapeHtml(o.def)}</button>`).join('')}
     </div>`;
 
+  bindWeak('test', startTest);
   testBody.querySelectorAll('.test-options button').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       if(answered) return;
@@ -1219,7 +1263,7 @@ function renderTestQuestion(){
       }
       const original = words.find(w=>w.id===q.id);
       if(original){
-        if(isCorrect) original.correct = (original.correct||0)+1; else original.wrong = (original.wrong||0)+1;
+        if(isCorrect){ original.correct = (original.correct||0)+1; original.tc = (original.tc||0)+1; } else { original.wrong = (original.wrong||0)+1; original.tw = (original.tw||0)+1; }
         pushStats(original);
       }
       setTimeout(()=>{ testIndex++; renderTestQuestion(); }, 700);
@@ -1256,7 +1300,7 @@ function exampleHtml(w){
 function renderWrite(){
   writeChecked = false;
   if(writeIndex >= writeQueue.length){
-    writeBody.innerHTML = `
+    writeBody.innerHTML = statsPanel('write') + `
       <div class="test-result">
         <div class="hint">Sonuç</div>
         <div class="score">${writeScore} / ${writeQueue.length}</div>
@@ -1272,11 +1316,13 @@ function renderWrite(){
       </div>`;
     if(writeWrong.length) $('btn-write-wrong').addEventListener('click', ()=> startWrite(writeWrong.slice()));
     $('btn-write-again').addEventListener('click', ()=> startWrite());
+    bindWeak('write', startWrite);
     return;
   }
   const w = writeQueue[writeIndex];
   writeBody.innerHTML = `
     <div class="write-wrap">
+      ${statsPanel('write')}
       <div class="test-progress">Soru ${writeIndex+1} / ${writeQueue.length} · Doğru: ${writeScore} · ${activeDeckId==='all' ? 'Tümü' : escapeHtml(deckName(activeDeckId))}</div>
       <div class="write-prompt">${escapeHtml(w.def)}</div>
       <div class="write-sub">İngilizcesini yaz</div>
@@ -1287,6 +1333,7 @@ function renderWrite(){
       </div>
       <div id="write-feedback"></div>
     </div>`;
+  bindWeak('write', startWrite);
   const input = $('write-input');
   input.addEventListener('keydown', e=>{
     if(e.key === 'Enter'){ e.preventDefault(); writeChecked ? writeNext() : checkWrite(false); }
@@ -1319,7 +1366,7 @@ function checkWrite(skipped){
   $('btn-write-skip').hidden = true;
   const original = words.find(x=>x.id === w.id);
   if(original){
-    if(ok) original.correct = (original.correct||0)+1; else original.wrong = (original.wrong||0)+1;
+    if(ok){ original.correct = (original.correct||0)+1; original.wc = (original.wc||0)+1; } else { original.wrong = (original.wrong||0)+1; original.ww = (original.ww||0)+1; }
     pushStats(original);
   }
 }
@@ -1426,8 +1473,9 @@ function processRows(rows){
   if(skipHeaderCheckbox.checked && dataRows.length > 0){
     const h = dataRows[0].map(c=>String(c).toLowerCase());
     const isDurum = c=>/durum|status/.test(c||'');
-    iTr = h.findIndex(c=>/çeviri|ceviri|transl/.test(c));
+    iTr = h.findIndex((c,i)=> i>=2 && /çeviri|ceviri|transl/.test(c));
     iEx = h.findIndex((c,i)=> i>=2 && i!==iTr && /örnek|ornek|example|sentence|cümle|cumle/.test(c));
+    if(iEx >= 0 && iTr < 0 && h[iEx+1] !== undefined && !isDurum(h[iEx+1])) iTr = iEx+1;
     if(iEx < 0 && iTr < 0){                  // başlıklar tanınmadı → konuma göre
       iEx = isDurum(h[2]) ? -1 : 2;          // eski dışa aktarım: 3. sütun "Durum"
       iTr = (iEx === 2 && !isDurum(h[3])) ? 3 : -1;
@@ -1488,7 +1536,8 @@ $('btn-do-import').addEventListener('click', async ()=>{
   for(const part of chunk(toAdd, 500)){
     const res = await run(()=>sb.from('words').insert(part.map(w=>({ id:w.id, user_id:user.id, deck_id:w.deckId, term:w.term, definition:w.def, example:w.ex||null, example_tr:w.exTr||null }))));
     if(!res){ failed = true; break; }
-    words = words.concat(part);
+    const have = new Set(words.map(x=>x.id));
+    words = words.concat(part.filter(w=>!have.has(w.id)));
   }
   let updated = 0;
   if(!failed){
@@ -1525,9 +1574,27 @@ $('btn-do-import').addEventListener('click', async ()=>{
 const menuEl = $('profile-menu');
 $('btn-profile').addEventListener('click', e=>{ e.stopPropagation(); menuEl.hidden = !menuEl.hidden; });
 document.addEventListener('click', e=>{ if(!menuEl.hidden && !e.target.closest('.profile')) menuEl.hidden = true; });
+const sheetEl = $('add-form');
+function fitSheet(){
+  const vv = window.visualViewport;
+  if(!vv || !sheetEl.classList.contains('open')) return;
+  const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  sheetEl.style.bottom = kb + 'px';
+  sheetEl.style.maxHeight = (vv.height - 12) + 'px';
+  sheetEl.classList.toggle('kb', kb > 120);
+}
+if(window.visualViewport){
+  visualViewport.addEventListener('resize', fitSheet);
+  visualViewport.addEventListener('scroll', fitSheet);
+}
+sheetEl.addEventListener('focusin', e=>{
+  setTimeout(()=>{ fitSheet(); e.target.scrollIntoView({ block:'center', behavior:'smooth' }); }, 350);
+});
 function openSheet(open){
-  $('add-form').classList.toggle('open', open); $('sheet-bg').hidden = !open;
-  if(open) setTimeout(()=>$('input-term').focus(), 300);
+  sheetEl.classList.toggle('open', open); $('sheet-bg').hidden = !open;
+  document.body.classList.toggle('sheet-open', open);
+  if(!open){ sheetEl.style.bottom = ''; sheetEl.style.maxHeight = ''; sheetEl.classList.remove('kb'); }
+  if(open) setTimeout(()=>{ $('input-term').focus(); fitSheet(); }, 300);
 }
 $('fab').addEventListener('click', ()=>openSheet(true));
 $('sheet-close').addEventListener('click', ()=>openSheet(false));
