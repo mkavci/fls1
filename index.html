@@ -437,7 +437,7 @@ body.sheet-open{ overflow:hidden; }
       </div>
       <div class="import-box" style="margin-top:14px">
         <b>Tekrarlanan kartları temizle</b>
-        <p class="hint" style="margin:6px 0 12px;line-height:1.5">Aynı kelimeye sahip kartları bulur, birini tutar, diğerlerini siler. Öğrenildi işaretli veya örnek cümlesi olan kart tutulur.</p>
+        <p class="hint" style="margin:6px 0 12px;line-height:1.5">Aynı kelimeye sahip kartları bulur, birini tutar, diğerlerini siler. Farklı anlamlar tutulan kartta birleştirilir (zaman; kez). Öğrenildi işaretli veya örnek cümlesi olan kart tutulur.</p>
         <button type="button" class="weak-btn" id="btn-dedupe" style="margin:0">Tekrarları tara</button>
         <div class="import-msg" id="dedupe-msg"></div>
       </div>
@@ -1221,17 +1221,23 @@ $('btn-dedupe').addEventListener('click', async ()=>{
     const score = w=> (w.learned?4:0) + (w.ex?2:0) + (w.exTr?1:0) + ((w.correct||0)+(w.wrong||0) > 0 ? 1 : 0);
     const keep = g.slice().sort((a,b)=>score(b)-score(a))[0];
     const drop = g.filter(w=>w!==keep);
-    return { keep, drop };
+    // Farklı anlamları tutulan kartta birleştir (aynı olanlar tekrarlanmaz)
+    const split = d=>String(d).split(/\s*;\s*/).map(x=>x.trim()).filter(Boolean);
+    const parts = split(keep.def), seen = new Set(parts.map(normKey));
+    drop.forEach(w=>split(w.def).forEach(pt=>{ const k = normKey(pt); if(k && !seen.has(k)){ seen.add(k); parts.push(pt); } }));
+    return { keep, drop, newDef: parts.join('; ').slice(0,500) };
   });
+  const merged = plan.filter(x=>x.newDef && x.newDef !== x.keep.def).length;
   const total = plan.reduce((n,x)=>n+x.drop.length, 0);
   const sample = plan.slice(0,5).map(x=>x.keep.term).join(', ');
-  if(!confirm(`${dups.length} kelimede toplam ${total} tekrar kart silinecek (ör: ${sample}). Her kelimeden bir kart kalacak. Devam edilsin mi?`)) return;
+  if(!confirm(`${dups.length} kelimede toplam ${total} tekrar kart silinecek (ör: ${sample}). Her kelimeden bir kart kalacak${merged ? `; ${merged} kartta farklı anlamlar "anlam1; anlam2" şeklinde birleştirilecek, hiçbir anlam kaybolmayacak` : ''}. Devam edilsin mi?`)) return;
   const btn = $('btn-dedupe'); btn.disabled = true;
   // Silinecek kartlarda örnek varsa tutulan karta aktar
   const fills = [];
-  plan.forEach(({keep, drop})=>{
+  plan.forEach(({keep, drop, newDef})=>{
     const src = drop.find(w=>w.ex) , srcTr = drop.find(w=>w.exTr);
     let changed = false;
+    if(newDef && newDef !== keep.def){ keep.def = newDef; changed = true; }
     if(!keep.ex && src){ keep.ex = src.ex; changed = true; }
     if(!keep.exTr && srcTr){ keep.exTr = srcTr.exTr; changed = true; }
     if(changed) fills.push(keep);
@@ -1247,7 +1253,7 @@ $('btn-dedupe').addEventListener('click', async ()=>{
   if(!failed){
     for(const part of chunk(fills, 20)){
       await run(async ()=>{
-        const rs = await Promise.all(part.map(w=>sb.from('words').update({ example:w.ex||null, example_tr:w.exTr||null }).eq('id', w.id)));
+        const rs = await Promise.all(part.map(w=>sb.from('words').update({ definition:w.def, example:w.ex||null, example_tr:w.exTr||null }).eq('id', w.id)));
         return rs.find(r=>r.error) || {};
       });
     }
@@ -1255,7 +1261,7 @@ $('btn-dedupe').addEventListener('click', async ()=>{
   btn.disabled = false;
   renderDeckBar(); renderList(); renderAddFormDeckOptions();
   if(failed){ msg.textContent = 'İşlem yarıda kaldı. Tekrar tarayıp devam edebilirsin.'; msg.className = 'import-msg err'; }
-  else { msg.textContent = `${ids.length} tekrar kart silindi.`; msg.className = 'import-msg ok'; }
+  else { msg.textContent = `${ids.length} tekrar kart silindi${merged ? `, ${merged} kartta anlamlar birleştirildi` : ''}.`; msg.className = 'import-msg ok'; }
 });
 
 /* ---------- Seslendirme ve okunuş ---------- */
