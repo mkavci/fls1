@@ -199,8 +199,10 @@ body.sheet-open{ overflow:hidden; }
 .study-controls button:active{ transform:scale(.97); }
 .btn-no{ background:linear-gradient(135deg,#FF6B81,#E5486A); }
 .btn-yes{ background:linear-gradient(135deg,#2DD4A0,#16A97F); }
-.study-tools{ display:flex; justify-content:center; gap:10px; margin-top:16px; }
-.btn-shuffle{ background:var(--surface); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:9px 16px; font-size:13px; cursor:pointer; }
+.study-head{ display:flex; align-items:center; gap:8px; margin:0 0 10px; }
+.study-head .hint{ margin:0; flex:1; min-width:0; text-align:left; }
+.study-tools{ display:flex; gap:6px; }
+.btn-shuffle{ background:var(--surface); color:var(--muted); border:1px solid var(--line); border-radius:50%; width:38px; height:38px; padding:0; font-size:15px; cursor:pointer; }
 .kbd-hint{ margin-top:14px; font-size:12px; color:var(--muted); opacity:.7; }
 @media (hover:none){ .kbd-hint{ display:none; } }
 
@@ -384,7 +386,7 @@ body.sheet-open{ overflow:hidden; }
     <!-- STUDY VIEW -->
     <section class="view" id="view-study">
       <div class="study-wrap">
-        <div class="hint" id="study-position">-</div>
+        <div class="study-head"><div class="hint" id="study-position">-</div><div class="study-tools"><button class="btn-shuffle" id="btn-shuffle" title="Karıştır" aria-label="Karıştır">🔀</button><button class="btn-shuffle" id="btn-reset-progress" title="Sıfırla" aria-label="İlerlemeyi sıfırla">↺</button></div></div>
         <div class="progress-bar" style="margin-bottom:18px"><div class="progress-bar-fill" id="study-progress-fill" style="width:0%"></div></div>
         <div class="card-stage">
           <div class="flashcard" id="flashcard">
@@ -395,10 +397,6 @@ body.sheet-open{ overflow:hidden; }
         <div class="study-controls">
           <button class="btn-no" id="btn-dont-know">✗ Bilmiyorum</button>
           <button class="btn-yes" id="btn-know">✓ Biliyorum</button>
-        </div>
-        <div class="study-tools">
-          <button class="btn-shuffle" id="btn-shuffle">🔀 Karıştır</button>
-          <button class="btn-shuffle" id="btn-reset-progress">↺ Sıfırla</button>
         </div>
         <div class="kbd-hint">Boşluk: çevir · ← Bilmiyorum · → Biliyorum</div>
       </div>
@@ -506,19 +504,31 @@ function defTokens(d){
   out.push(cur);
   return out.map(x=>x.trim()).filter(Boolean);
 }
+function tokCore(t){ return t.replace(/\([^()]*\)/g,'').replace(/\s+/g,' ').trim(); }
+function tokNote(t){ const m = t.match(/\(([^()]*)\)/); return m ? m[1].trim() : ''; }
+/* Aynı anlamı (parantez içi açıklama hariç) bir kez tutar; açıklamalar korunur */
 function uniqTokens(list){
-  const seen = new Set(), res = [];
-  list.forEach(t=>{ const k = normKey(t); if(k && !seen.has(k)){ seen.add(k); res.push(t); } });
-  return res;
+  const map = new Map();
+  list.forEach(t=>{
+    const core = tokCore(t), k = normKey(core); if(!k) return;
+    const note = tokNote(t);
+    if(!map.has(k)) map.set(k, { core, note });
+    else if(note && !map.get(k).note) map.get(k).note = note;
+  });
+  return [...map.values()];
+}
+function renderTokens(u){
+  const notes = [...new Set(u.map(x=>x.note).filter(Boolean))];
+  return (u.map(x=>x.core).join(', ') + (notes.length ? ' (' + notes.join('; ') + ')' : '')).slice(0,500);
 }
 function cleanDef(d){
   const t = defTokens(d), u = uniqTokens(t);
-  return u.length < t.length ? u.join(', ').slice(0,500) : String(d);
+  return u.length < t.length ? renderTokens(u) : String(d);
 }
 function mergeDefs(defs){
   const baseTokens = defTokens(defs[0]);
   const u = uniqTokens([].concat(...defs.map(defTokens)));
-  return u.length === baseTokens.length ? String(defs[0]) : u.join(', ').slice(0,500);
+  return u.length === baseTokens.length ? String(defs[0]) : renderTokens(u);
 }
 function escapeHtml(str){
   return String(str).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1042,7 +1052,9 @@ function renderList(){
       if((' '+full).includes(' '+query)) return 2;
       return full.includes(query) ? 3 : 9;
     };
-    scoped = scoped.map(w=>({w, r:rank(w)})).filter(x=>x.r<9).sort((a,b)=>a.r-b.r).map(x=>x.w);
+    const ranked = scoped.map(w=>({w, r:rank(w)})).filter(x=>x.r<9);
+    const best = ranked.filter(x=>x.r<3);   // içinde geçenler (phone, money…) sadece başka sonuç yoksa gösterilir
+    scoped = (best.length ? best : ranked).sort((a,b)=>a.r-b.r).map(x=>x.w);
   }
 
   if(scoped.length === 0){
