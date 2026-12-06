@@ -109,7 +109,9 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .spk{ width:38px; height:38px; flex:none; display:inline-grid; place-items:center; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,.08); color:var(--text); cursor:pointer; padding:0; }
 .spk svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .spk.sm{ width:30px; height:30px; margin-left:8px; vertical-align:middle; } .spk.sm svg{ width:15px; height:15px; }
-.spk-card{ position:absolute; top:12px; right:14px; }
+.spk-card{ position:absolute; top:8px; right:10px; width:46px; height:46px; }
+.def-note{ font-size:15px; font-weight:400; line-height:1.4; opacity:.82; margin-top:12px; letter-spacing:0; }
+.word-item .def-note-l{ font-size:12.5px; color:var(--muted); margin-top:3px; line-height:1.4; }
 .spk.playing{ background:var(--accent); border-color:var(--accent); }
 .ipa{ font-size:18px; font-weight:400; color:var(--accent2); margin-top:8px; letter-spacing:0; }
 .list-toolbar input{ min-width:0; }
@@ -387,7 +389,7 @@ body.sheet-open{ overflow:hidden; }
         <div class="card-stage">
           <div class="flashcard" id="flashcard">
             <div class="face front"><span class="tag">Kelime</span><button type="button" class="spk spk-card" id="card-spk" aria-label="Seslendir" hidden><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button><div class="face-in"><div id="card-term"></div><div class="ipa" id="card-ipa" hidden></div><div class="ex-box" id="card-exf" hidden></div></div><span class="tap">Çevirmek için dokun</span></div>
-            <div class="face back"><span class="tag">Anlamı</span><div class="face-in"><div id="card-def"></div><div class="ex-box" id="card-ext" hidden></div></div></div>
+            <div class="face back"><span class="tag">Anlamı</span><div class="face-in"><div id="card-def"></div><div class="def-note" id="card-note" hidden></div><div class="ex-box" id="card-ext" hidden></div></div></div>
           </div>
         </div>
         <div class="study-controls">
@@ -439,6 +441,7 @@ body.sheet-open{ overflow:hidden; }
         <b>Tekrarlanan kartları temizle</b>
         <p class="hint" style="margin:6px 0 12px;line-height:1.5">Aynı kelimeye sahip kartları bulur, birini tutar, diğerlerini siler. Farklı anlamlar tutulan kartta birleştirilir (zaman; kez). Öğrenildi işaretli veya örnek cümlesi olan kart tutulur.</p>
         <button type="button" class="weak-btn" id="btn-dedupe" style="margin:0">Tekrarları tara</button>
+        <button type="button" class="weak-btn" id="btn-fixdefs" style="margin:10px 0 0">Anlam tekrarlarını onar</button>
         <div class="import-msg" id="dedupe-msg"></div>
       </div>
     </section>
@@ -487,6 +490,35 @@ function normKey(t){
   return String(t||'').normalize('NFKC').toLocaleLowerCase('en')
     .replace(/[’‘`´]/g,"'").replace(/[\u200B-\u200D\uFEFF\u00A0]/g,' ')
     .replace(/\s+/g,' ').trim().replace(/[.,;:!?]+$/,'').trim();
+}
+/* Anlam: "ana anlam (açıklama)" → ana anlam büyük, açıklama küçük gösterilir */
+function splitDef(d){
+  const m = String(d).match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  return (m && m[1].trim()) ? { main:m[1].trim(), note:m[2].trim() } : { main:String(d), note:'' };
+}
+/* Anlamları ; , / ile böler (parantez içi bölünmez), tekrarları kaldırır */
+function defTokens(d){
+  const out = []; let cur = '', depth = 0;
+  for(const ch of String(d)){
+    if(ch === '(') depth++; else if(ch === ')') depth = Math.max(0, depth-1);
+    if(depth === 0 && (ch === ';' || ch === ',' || ch === '/')){ out.push(cur); cur = ''; } else cur += ch;
+  }
+  out.push(cur);
+  return out.map(x=>x.trim()).filter(Boolean);
+}
+function uniqTokens(list){
+  const seen = new Set(), res = [];
+  list.forEach(t=>{ const k = normKey(t); if(k && !seen.has(k)){ seen.add(k); res.push(t); } });
+  return res;
+}
+function cleanDef(d){
+  const t = defTokens(d), u = uniqTokens(t);
+  return u.length < t.length ? u.join(', ').slice(0,500) : String(d);
+}
+function mergeDefs(defs){
+  const baseTokens = defTokens(defs[0]);
+  const u = uniqTokens([].concat(...defs.map(defTokens)));
+  return u.length === baseTokens.length ? String(defs[0]) : u.join(', ').slice(0,500);
 }
 function escapeHtml(str){
   return String(str).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1044,7 +1076,7 @@ function renderList(){
     <div class="word-item ${w.learned ? 'learned' : ''}">
       <div class="meta">
         <div class="term">${escapeHtml(w.term)}<button type="button" class="spk sm" data-say="${escapeHtml(w.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button> ${activeDeckId==='all' ? `<span class="deck-label">· ${escapeHtml(deckName(w.deckId))}</span>` : ''}</div>
-        <div class="def">${escapeHtml(w.def)}</div>
+        <div class="def">${escapeHtml(splitDef(w.def).main)}${splitDef(w.def).note ? `<div class="def-note-l">${escapeHtml(splitDef(w.def).note)}</div>` : ''}</div>
         ${w.ex ? `<div class="ex">${exHtml(w.ex, w.term)}${w.exTr ? ` <span class="ex-tr">— ${escapeHtml(w.exTr)}</span>` : ''}</div>` : (w.exTr ? `<div class="ex-tr">${escapeHtml(w.exTr)}</div>` : '')}
       </div>
       <div class="status">${w.learned ? 'öğrenildi' : 'çalışılıyor'}</div>
@@ -1117,7 +1149,7 @@ function startStudy(){
   studyIndex = 0;
   renderStudyCard();
 }
-const cardExF = $('card-exf'), cardExT = $('card-ext'), cardSpk = $('card-spk'), cardIpa = $('card-ipa');
+const cardExF = $('card-exf'), cardExT = $('card-ext'), cardSpk = $('card-spk'), cardIpa = $('card-ipa'), cardNote = $('card-note');
 let backTimer = null, pendingBack = null;
 function setCardText(term, def, exFront, exTr, speak){
   // Ön yüz hemen güncellenir. Arka yüz, kart kapanana kadar eski cevabı gösterir;
@@ -1130,7 +1162,9 @@ function setCardText(term, def, exFront, exTr, speak){
   cardExF.innerHTML = exFront || ''; cardExF.hidden = !exFront;
   const applyBack = ()=>{
     backTimer = null; pendingBack = null;
-    cardDefEl.textContent = def;
+    const sd = splitDef(def);
+    cardDefEl.textContent = sd.main;
+    cardNote.textContent = sd.note; cardNote.hidden = !sd.note;
     cardExT.textContent = exTr || ''; cardExT.hidden = !exTr;
   };
   if(isFlipped){
@@ -1210,6 +1244,28 @@ $('btn-reset-progress').addEventListener('click', async ()=>{
   }
 });
 
+/* ---------- Anlamdaki tekrarları onar ---------- */
+$('btn-fixdefs').addEventListener('click', async ()=>{
+  const msg = $('dedupe-msg'); msg.className = 'import-msg';
+  const fixes = words.map(w=>({ w, nd: cleanDef(w.def) })).filter(x=>x.nd !== x.w.def);
+  if(fixes.length === 0){ msg.textContent = 'Anlamında tekrar olan kart bulunamadı.'; msg.className = 'import-msg ok'; return; }
+  const sample = fixes.slice(0,3).map(x=>`${x.w.term}: ${x.w.def} → ${x.nd}`).join('\n');
+  if(!confirm(`${fixes.length} kartta tekrarlanan anlamlar düzeltilecek:\n\n${sample}\n\nDevam edilsin mi?`)) return;
+  const btn = $('btn-fixdefs'); btn.disabled = true;
+  let failed = false;
+  for(const part of chunk(fixes, 20)){
+    const res = await run(async ()=>{
+      const rs = await Promise.all(part.map(x=>sb.from('words').update({ definition:x.nd }).eq('id', x.w.id)));
+      return rs.find(r=>r.error) || {};
+    });
+    if(!res){ failed = true; break; }
+    part.forEach(x=>{ x.w.def = x.nd; });
+  }
+  btn.disabled = false; renderList();
+  msg.textContent = failed ? 'İşlem yarıda kaldı, tekrar deneyebilirsin.' : `${fixes.length} kartın anlamı düzeltildi.`;
+  msg.className = 'import-msg ' + (failed ? 'err' : 'ok');
+});
+
 /* ---------- Tekrar temizleme ---------- */
 $('btn-dedupe').addEventListener('click', async ()=>{
   const msg = $('dedupe-msg'); msg.className = 'import-msg';
@@ -1222,10 +1278,7 @@ $('btn-dedupe').addEventListener('click', async ()=>{
     const keep = g.slice().sort((a,b)=>score(b)-score(a))[0];
     const drop = g.filter(w=>w!==keep);
     // Farklı anlamları tutulan kartta birleştir (aynı olanlar tekrarlanmaz)
-    const split = d=>String(d).split(/\s*;\s*/).map(x=>x.trim()).filter(Boolean);
-    const parts = split(keep.def), seen = new Set(parts.map(normKey));
-    drop.forEach(w=>split(w.def).forEach(pt=>{ const k = normKey(pt); if(k && !seen.has(k)){ seen.add(k); parts.push(pt); } }));
-    return { keep, drop, newDef: parts.join('; ').slice(0,500) };
+    return { keep, drop, newDef: mergeDefs([keep.def, ...drop.map(w=>w.def)]) };
   });
   const merged = plan.filter(x=>x.newDef && x.newDef !== x.keep.def).length;
   const total = plan.reduce((n,x)=>n+x.drop.length, 0);
@@ -1317,6 +1370,14 @@ function speak(term){
   } else tts();
 }
 cardSpk.addEventListener('click', e=>{ e.stopPropagation(); speak(cardSpk.dataset.say); });
+// İkonun çevresindeki geniş alana dokunmak da kartı çevirmez, sesi çalar
+flashcardEl.addEventListener('click', e=>{
+  if(cardSpk.hidden || isFlipped) return;
+  const r = cardSpk.getBoundingClientRect(), m = 18;
+  if(e.clientX >= r.left-m && e.clientX <= r.right+m && e.clientY >= r.top-m && e.clientY <= r.bottom+m){
+    e.stopImmediatePropagation(); e.preventDefault(); speak(cardSpk.dataset.say);
+  }
+}, true);
 document.addEventListener('click', e=>{
   const b = e.target.closest('.spk[data-say]');
   if(b){ e.stopPropagation(); speak(b.dataset.say); }
@@ -1395,7 +1456,7 @@ function renderTestQuestion(){
     <div class="test-progress">Soru ${testIndex+1} / ${testQuestions.length} · Puan: ${testScore}</div>
     <div class="test-question">${escapeHtml(q.term)}<button type="button" class="spk sm" data-say="${escapeHtml(q.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button></div>
     <div class="test-options">
-      ${options.map(o=>`<button data-id="${o.id}">${escapeHtml(o.def)}</button>`).join('')}
+      ${options.map(o=>`<button data-id="${o.id}">${escapeHtml(splitDef(o.def).main)}</button>`).join('')}
     </div>`;
 
   bindWeak('test', startTest);
@@ -1473,7 +1534,7 @@ function renderWrite(){
     <div class="write-wrap">
       ${statsPanel('write')}
       <div class="test-progress">Soru ${writeIndex+1} / ${writeQueue.length} · Doğru: ${writeScore} · ${activeDeckId==='all' ? 'Tümü' : escapeHtml(deckName(activeDeckId))}</div>
-      <div class="write-prompt">${escapeHtml(w.def)}</div>
+      <div class="write-prompt">${escapeHtml(splitDef(w.def).main)}</div>${splitDef(w.def).note ? `<div class="write-sub" style="margin-top:-2px">${escapeHtml(splitDef(w.def).note)}</div>` : ''}
       <div class="write-sub">İngilizcesini yaz</div>
       <input type="text" class="write-input" id="write-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="...">
       <div class="write-actions">
