@@ -435,6 +435,12 @@ body.sheet-open{ overflow:hidden; }
         </div>
         <div class="import-msg" id="import-msg"></div>
       </div>
+      <div class="import-box" style="margin-top:14px">
+        <b>Tekrarlanan kartları temizle</b>
+        <p class="hint" style="margin:6px 0 12px;line-height:1.5">Aynı kelimeye sahip kartları bulur, birini tutar, diğerlerini siler. Öğrenildi işaretli veya örnek cümlesi olan kart tutulur.</p>
+        <button type="button" class="weak-btn" id="btn-dedupe" style="margin:0">Tekrarları tara</button>
+        <div class="import-msg" id="dedupe-msg"></div>
+      </div>
     </section>
   </div>
 </div>
@@ -475,6 +481,12 @@ function uid(){
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c=>{
     const r = Math.random()*16|0; return (c==='x'? r : (r&0x3|0x8)).toString(16);
   });
+}
+/* Tekrar kontrolü için kelime anahtarı: büyük/küçük harf, boşluk, görünmez karakter, kıvrık tırnak ve sondaki noktalama yok sayılır */
+function normKey(t){
+  return String(t||'').normalize('NFKC').toLocaleLowerCase('en')
+    .replace(/[’‘`´]/g,"'").replace(/[\u200B-\u200D\uFEFF\u00A0]/g,' ')
+    .replace(/\s+/g,' ').trim().replace(/[.,;:!?]+$/,'').trim();
 }
 function escapeHtml(str){
   return String(str).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -971,6 +983,8 @@ $('add-form').addEventListener('submit', async e=>{
   const term = termInput.value.trim(), def = defInput.value.trim();
   if(!term || !def) return;
   const ex = $('input-ex').value.trim(), exTr = $('input-extr').value.trim();
+  const dup = words.find(x=>normKey(x.term) === normKey(term));
+  if(dup && !confirm(`"${dup.term}" zaten var (${deckName(dup.deckId)}: ${dup.def}). Yine de eklensin mi?`)) return;
   const w = { id: uid(), term, def, deckId: $('input-deck').value, learned:false, correct:0, wrong:0, ex, exTr };
   words.push(w);
   termInput.value = ''; defInput.value = ''; $('input-ex').value = ''; $('input-extr').value = ''; termInput.focus(); toast('Kart eklendi');
@@ -1194,6 +1208,54 @@ $('btn-reset-progress').addEventListener('click', async ()=>{
   for(const part of chunk(ids, 100)){
     await run(()=>sb.from('words').update({ learned:false }).in('id', part), ()=>softRefresh(true));
   }
+});
+
+/* ---------- Tekrar temizleme ---------- */
+$('btn-dedupe').addEventListener('click', async ()=>{
+  const msg = $('dedupe-msg'); msg.className = 'import-msg';
+  const groups = new Map();
+  words.forEach(w=>{ const k = normKey(w.term); if(!k) return; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(w); });
+  const dups = [...groups.values()].filter(g=>g.length > 1);
+  if(dups.length === 0){ msg.textContent = 'Tekrarlanan kart bulunamadı.'; msg.className = 'import-msg ok'; return; }
+  const plan = dups.map(g=>{
+    const score = w=> (w.learned?4:0) + (w.ex?2:0) + (w.exTr?1:0) + ((w.correct||0)+(w.wrong||0) > 0 ? 1 : 0);
+    const keep = g.slice().sort((a,b)=>score(b)-score(a))[0];
+    const drop = g.filter(w=>w!==keep);
+    return { keep, drop };
+  });
+  const total = plan.reduce((n,x)=>n+x.drop.length, 0);
+  const sample = plan.slice(0,5).map(x=>x.keep.term).join(', ');
+  if(!confirm(`${dups.length} kelimede toplam ${total} tekrar kart silinecek (ör: ${sample}). Her kelimeden bir kart kalacak. Devam edilsin mi?`)) return;
+  const btn = $('btn-dedupe'); btn.disabled = true;
+  // Silinecek kartlarda örnek varsa tutulan karta aktar
+  const fills = [];
+  plan.forEach(({keep, drop})=>{
+    const src = drop.find(w=>w.ex) , srcTr = drop.find(w=>w.exTr);
+    let changed = false;
+    if(!keep.ex && src){ keep.ex = src.ex; changed = true; }
+    if(!keep.exTr && srcTr){ keep.exTr = srcTr.exTr; changed = true; }
+    if(changed) fills.push(keep);
+  });
+  const ids = plan.flatMap(x=>x.drop.map(w=>w.id));
+  let failed = false;
+  for(const part of chunk(ids, 100)){
+    const res = await run(()=>sb.from('words').delete().in('id', part));
+    if(!res){ failed = true; break; }
+    const gone = new Set(part);
+    words = words.filter(w=>!gone.has(w.id));
+  }
+  if(!failed){
+    for(const part of chunk(fills, 20)){
+      await run(async ()=>{
+        const rs = await Promise.all(part.map(w=>sb.from('words').update({ example:w.ex||null, example_tr:w.exTr||null }).eq('id', w.id)));
+        return rs.find(r=>r.error) || {};
+      });
+    }
+  }
+  btn.disabled = false;
+  renderDeckBar(); renderList(); renderAddFormDeckOptions();
+  if(failed){ msg.textContent = 'İşlem yarıda kaldı. Tekrar tarayıp devam edebilirsin.'; msg.className = 'import-msg err'; }
+  else { msg.textContent = `${ids.length} tekrar kart silindi.`; msg.className = 'import-msg ok'; }
 });
 
 /* ---------- Seslendirme ve okunuş ---------- */
@@ -1595,13 +1657,17 @@ $('btn-do-import').addEventListener('click', async ()=>{
   if(!targetDeckId || targetDeckId === '__new__'){ toast('Önce bir deste seç.', true); return; }
   const btn = $('btn-do-import'); btn.disabled = true;
 
-  const existing = new Map(words.filter(w=>w.deckId===targetDeckId).map(w => [(w.term+'|'+w.def).toLowerCase(), w]));
+  // Tekrar = aynı kelime (tüm destelerde, anlamı farklı olsa da)
+  const existing = new Map();
+  words.forEach(w=>{ const k = normKey(w.term); if(k && !existing.has(k)) existing.set(k, w); });
   const toAdd = [], toUpdate = [];
-  let skipped = 0;
+  let skipped = 0, diffMeaning = 0;
   parsedRows.forEach(r=>{
-    const key = (r.term+'|'+r.def).toLowerCase();
+    const key = normKey(r.term);
+    if(!key) return;
     const ex = existing.get(key);
     if(ex){
+      if(normKey(ex.def) !== normKey(r.def)) diffMeaning++;
       // Kart zaten var: eksik örnek cümle/çeviri varsa tamamla
       if((!ex.ex && r.ex) || (!ex.exTr && r.exTr)){
         toUpdate.push({ w:ex, ex: ex.ex || r.ex, exTr: ex.exTr || r.exTr });
@@ -1639,7 +1705,7 @@ $('btn-do-import').addEventListener('click', async ()=>{
     softRefresh(true);
     return;
   }
-  importMsg.textContent = `${toAdd.length} kelime "${deckName(targetDeckId)}" destesine eklendi${updated>0 ? `, ${updated} mevcut karta örnek cümle eklendi` : ''}${skipped>0 ? ` (${skipped} tanesi zaten vardı, atlandı)` : ''}.`;
+  importMsg.textContent = `${toAdd.length} kelime "${deckName(targetDeckId)}" destesine eklendi${updated>0 ? `, ${updated} mevcut karta örnek cümle eklendi` : ''}${skipped>0 ? ` (${skipped} tanesi zaten vardı, atlandı${diffMeaning>0 ? `; bunların ${diffMeaning} tanesinde anlam farklıydı` : ''})` : ''}.`;
   importMsg.className = 'import-msg ok';
   importActions.style.display = 'none';
   importPreviewWrap.innerHTML = '';
