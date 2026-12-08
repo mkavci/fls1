@@ -1543,25 +1543,40 @@ function getPhon(term){
   phonCache.set(k, pr);
   return pr;
 }
-let curAudio = null;
+let curAudio = null, speechUnlocked = false;
+// iOS'ta Chrome/Brave gibi tarayıcılar konuşma motorunu ilk dokunuştan önce açmaz; ilk dokunuşta sessizce "uyandırıyoruz"
+function unlockSpeech(){
+  if(speechUnlocked || !('speechSynthesis' in window)) return;
+  speechUnlocked = true;
+  try{ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }catch(e){}
+}
+['touchstart','pointerdown','click'].forEach(ev=>document.addEventListener(ev, unlockSpeech, { passive:true }));
 function speak(term){
   const text = String(term).trim();
   if(!text) return;
-  try{ speechSynthesis.cancel(); }catch(e){}
   if(curAudio){ curAudio.pause(); curAudio = null; }
+  const synth = ('speechSynthesis' in window) ? window.speechSynthesis : null;
   const tts = ()=>{
-    if(!('speechSynthesis' in window)){ toast('Bu tarayıcı seslendirmeyi desteklemiyor', true); return; }
+    if(!synth){ toast('Bu tarayıcı seslendirmeyi desteklemiyor', true); return; }
+    try{
+      // cancel() hemen ardından speak() iOS'ta konuşmayı yutabiliyor; yalnızca konuşuyorsa iptal et
+      if(synth.speaking || synth.pending) synth.cancel();
+      synth.resume();
+    }catch(e){}
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US'; u.rate = 0.9;
-    const v = speechSynthesis.getVoices().find(v=>/^en[-_]US/i.test(v.lang));
+    u.lang = 'en-US'; u.rate = 0.9; u.volume = 1;
+    const v = synth.getVoices().find(v=>/^en[-_]US/i.test(v.lang));
     if(v) u.voice = v;
-    speechSynthesis.speak(u);
+    u.onerror = ev=>{ if(ev.error && ev.error !== 'canceled' && ev.error !== 'interrupted') toast('Ses çalınamadı (' + ev.error + '). Telefon sesini ve sessiz modunu kontrol et.', true); };
+    synth.speak(u);
   };
   const cached = phonStore[cleanTerm(text).toLowerCase()];
   if(cached && cached.audio){
     const a = new Audio(cached.audio); curAudio = a;
+    a.setAttribute('playsinline', '');
     a.onerror = tts;
-    a.play().catch(tts);
+    const pr = a.play();
+    if(pr && pr.catch) pr.catch(tts);
   } else tts();
 }
 cardSpk.addEventListener('click', e=>{ e.stopPropagation(); speak(cardSpk.dataset.say); });
