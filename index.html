@@ -289,6 +289,28 @@ body.sheet-open{ overflow:hidden; }
   background:linear-gradient(135deg,var(--b) 50%,var(--a) 50%); }
 .swatches .sw.on{ border-color:var(--text); box-shadow:0 0 0 2px var(--surface2); transform:scale(1.08); }
 .menu{ width:270px; }
+#daily-box{ display:flex; flex-direction:column; gap:8px; }
+.week{ display:flex; gap:6px; align-items:flex-end; height:62px; }
+.wk{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:3px; height:100%; }
+.wk i{ width:100%; border-radius:5px; background:var(--ov2); }
+.wk.today i{ background:var(--pbar); }
+.wk span{ font-size:10px; color:var(--muted); } .wk em{ font-style:normal; font-size:10px; color:var(--text); min-height:12px; }
+.btn-shuffle.on{ color:var(--hi); border-color:var(--hi); }
+.btn-shuffle:disabled{ opacity:.4; }
+.star-btn{ background:none; border:none; font-size:19px; color:var(--muted2); cursor:pointer; padding:6px 4px; }
+.star-btn.on{ color:var(--hi); }
+.deck-chip[data-deck="__extra"]{ border-color:rgba(255,199,107,.4); }
+#note-fab{ position:fixed; z-index:35; left:18px; bottom:calc(88px + env(safe-area-inset-bottom)); width:48px; height:48px; border-radius:50%;
+  background:var(--surface2); color:var(--hi); border:1px solid var(--line); font-size:20px; cursor:pointer; box-shadow:0 8px 22px var(--shadow); }
+.notes-box{ background:var(--surface); border:1px solid var(--line); border-radius:16px; margin-bottom:14px; overflow:hidden; }
+.notes-head{ width:100%; display:flex; align-items:center; gap:10px; background:none; border:none; color:var(--text); padding:13px 16px; font-size:14px; font-weight:600; cursor:pointer; text-align:left; }
+.notes-head span{ flex:1; } .notes-head b{ background:var(--hi); color:#1a1200; border-radius:999px; font-size:12px; padding:1px 9px; }
+.notes-head i{ font-style:normal; color:var(--muted); transition:transform .2s; } .notes-box.open .notes-head i{ transform:rotate(180deg); }
+.note-item{ display:flex; align-items:center; gap:8px; padding:10px 16px; border-top:1px solid var(--line); }
+.n-main{ flex:1; min-width:0; } .n-main b{ display:block; font-size:15px; }
+.n-main span{ display:block; font-size:12.5px; color:var(--muted); font-style:italic; margin-top:2px; }
+.n-make{ background:var(--grad); color:var(--on-accent); border:none; border-radius:10px; padding:8px 12px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.n-del{ background:none; border:none; color:var(--bad); font-size:15px; padding:6px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -347,6 +369,7 @@ body.sheet-open{ overflow:hidden; }
           <div class="menu-email" id="user-email"></div>
           <span class="sync" id="sync"><i></i><b>Senkronize</b></span>
           <div class="tally" id="tally">0 kelime</div>
+          <div id="daily-box"></div>
           <div class="menu-sec"><span>Tema</span><b id="theme-name"></b></div>
           <div class="swatches" id="swatches"></div>
           <button type="button" id="btn-logout">Çıkış yap</button>
@@ -370,7 +393,15 @@ body.sheet-open{ overflow:hidden; }
       <button data-view="import"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Aktar</button>
     </nav>
     <button type="button" id="fab" aria-label="Yeni kart ekle">+</button>
+    <button type="button" id="note-fab" aria-label="Bilmediğim kelimeyi not al" hidden>✎</button>
     <div id="sheet-bg" hidden></div>
+    <form class="add-form" id="note-form" autocomplete="off">
+      <div class="sheet-head"><b>Kelime notu</b><button type="button" id="note-close" aria-label="Kapat">✕</button></div>
+      <input type="text" id="note-term" placeholder="Bilmediğim kelime" maxlength="200" required autocapitalize="off" spellcheck="false">
+      <input type="text" id="note-ctx" placeholder="Geçtiği cümle (opsiyonel)" maxlength="500">
+      <div class="sheet-tip">Not Kartlar sekmesinde "Bilmediğim kelimeler" bölümünde birikir, oradan kart yapabilirsin.</div>
+      <button type="submit" class="btn-primary">Notu kaydet</button>
+    </form>
 
     <div class="deck-bar" id="deck-bar"></div>
 
@@ -393,13 +424,17 @@ body.sheet-open{ overflow:hidden; }
         <button id="btn-export" title="Dışa aktar" aria-label="Dışa aktar">⬇</button>
       </div>
 
+      <div class="notes-box" id="notes-box" hidden>
+        <button type="button" class="notes-head" id="notes-head"><span>📝 Bilmediğim kelimeler</span><b id="notes-count">0</b><i>▾</i></button>
+        <div class="notes-list" id="notes-list" hidden></div>
+      </div>
       <div class="word-list" id="word-list"></div>
     </section>
 
     <!-- STUDY VIEW -->
     <section class="view" id="view-study">
       <div class="study-wrap">
-        <div class="study-head"><div class="hint" id="study-position">-</div><div class="study-tools"><button class="btn-shuffle" id="btn-shuffle" title="Karıştır" aria-label="Karıştır">🔀</button><button class="btn-shuffle" id="btn-reset-progress" title="Sıfırla" aria-label="İlerlemeyi sıfırla">↺</button></div></div>
+        <div class="study-head"><div class="hint" id="study-position">-</div><div class="study-tools"><button class="btn-shuffle" id="btn-extra" title="Ekstra çalış" aria-label="Ekstra çalışmaya ekle">☆</button><button class="btn-shuffle" id="btn-shuffle" title="Karıştır" aria-label="Karıştır">🔀</button><button class="btn-shuffle" id="btn-reset-progress" title="Sıfırla" aria-label="İlerlemeyi sıfırla">↺</button></div></div>
         <div class="progress-bar" style="margin-bottom:18px"><div class="progress-bar-fill" id="study-progress-fill" style="width:0%"></div></div>
         <div class="card-stage">
           <div class="flashcard" id="flashcard">
@@ -485,7 +520,8 @@ let activeDeckId = 'all';
 let editingId = null;
 let recoveryMode = /type=recovery/.test(location.hash);
 let channel = null;
-let modeStatsOk = true;
+let modeStatsOk = true, extraOk = true, notesOk = true, dailyOk = true;
+let notes = [], daily = {}, pendingNoteId = null, dailyTimer = null;
 let entering = false;
 let migrateDismissed = false;
 
@@ -567,9 +603,14 @@ function exHtml(ex, term){
   return e;
 }
 function deckName(id){ const d = decks.find(x=>x.id===id); return d ? d.name : 'Genel'; }
-function getScopedWords(){ return activeDeckId === 'all' ? words : words.filter(w=>w.deckId === activeDeckId); }
+function getScopedWords(){
+  if(activeDeckId === 'all') return words;
+  if(activeDeckId === '__extra') return words.filter(w=>w.extra);
+  return words.filter(w=>w.deckId === activeDeckId);
+}
+function scopeName(){ return activeDeckId === 'all' ? 'Tümü' : activeDeckId === '__extra' ? 'Ekstra' : deckName(activeDeckId); }
 const mapDeck = r => ({ id:r.id, name:r.name });
-const mapWord = r => ({ id:r.id, term:r.term, def:r.definition, deckId:r.deck_id, learned:!!r.learned, correct:r.correct||0, wrong:r.wrong||0, ex:r.example||'', exTr:r.example_tr||'', tc:r.test_correct||0, tw:r.test_wrong||0, wc:r.write_correct||0, ww:r.write_wrong||0 });
+const mapWord = r => ({ id:r.id, term:r.term, def:r.definition, deckId:r.deck_id, learned:!!r.learned, correct:r.correct||0, wrong:r.wrong||0, ex:r.example||'', exTr:r.example_tr||'', extra:!!r.extra, tc:r.test_correct||0, tw:r.test_wrong||0, wc:r.write_correct||0, ww:r.write_wrong||0 });
 
 let toastTimer = null;
 function toast(msg, isErr){
@@ -764,14 +805,15 @@ async function loadAll(){
   const [d, w] = await Promise.all([fetchAll('decks'), fetchAll('words')]);
   decks = d.map(mapDeck);
   { const seen = new Set(); words = w.map(mapWord).filter(x=>!seen.has(x.id) && seen.add(x.id)); }
-  if(w.length) modeStatsOk = ('test_correct' in w[0]);
+  if(w.length){ modeStatsOk = ('test_correct' in w[0]); extraOk = ('extra' in w[0]); }
   if(decks.length === 0){
     const first = { id: uid(), name: 'Genel' };
     const { error } = await sb.from('decks').insert({ id:first.id, user_id:user.id, name:first.name });
     if(error) throw error;
     decks = [first];
   }
-  if(activeDeckId !== 'all' && !decks.find(x=>x.id===activeDeckId)) activeDeckId = 'all';
+  if(activeDeckId !== 'all' && activeDeckId !== '__extra' && !decks.find(x=>x.id===activeDeckId)) activeDeckId = 'all';
+  await loadAux();
 }
 
 let lastRefresh = 0;
@@ -927,7 +969,7 @@ tabButtons.forEach(btn=>{
     if(btn.dataset.view === 'study') startStudy();
     if(btn.dataset.view === 'test') startTest();
     if(btn.dataset.view === 'write') startWrite();
-    $('fab').hidden = btn.dataset.view !== 'list'; openSheet(false); window.scrollTo(0,0);
+    $('fab').hidden = btn.dataset.view !== 'list'; $('note-fab').hidden = !['study','test','write'].includes(btn.dataset.view); openSheet(false); window.scrollTo(0,0);
     if(btn.dataset.view === 'import') renderImportDeckSelect();
   });
 });
@@ -945,6 +987,7 @@ function renderAll(soft){
 const deckBarEl = $('deck-bar');
 function renderDeckBar(){
   let html = `<div class="deck-chip ${activeDeckId==='all'?'active':''}" data-deck="all">Tümü <span class="count">${words.length}</span></div>`;
+  html += `<div class="deck-chip ${activeDeckId==='__extra'?'active':''}" data-deck="__extra">⭐ Ekstra <span class="count">${words.filter(w=>w.extra).length}</span></div>`;
   decks.forEach(d=>{
     const count = words.filter(w=>w.deckId===d.id).length;
     html += `
@@ -1042,7 +1085,7 @@ $('add-form').addEventListener('submit', async e=>{
   if(dup && !confirm(`"${dup.term}" zaten var (${deckName(dup.deckId)}: ${dup.def}). Yine de eklensin mi?`)) return;
   const w = { id: uid(), term, def, deckId: $('input-deck').value, learned:false, correct:0, wrong:0, ex, exTr };
   words.push(w);
-  termInput.value = ''; defInput.value = ''; $('input-ex').value = ''; $('input-extr').value = ''; termInput.focus(); toast('Kart eklendi');
+  termInput.value = ''; defInput.value = ''; $('input-ex').value = ''; $('input-extr').value = ''; termInput.focus(); toast('Kart eklendi'); afterCardAdded(term);
   renderDeckBar(); renderList();
   await run(
     ()=>sb.from('words').insert({ id:w.id, user_id:user.id, deck_id:w.deckId, term:w.term, definition:w.def, example:w.ex||null, example_tr:w.exTr||null }),
@@ -1071,7 +1114,7 @@ function renderList(){
   }
 
   if(scoped.length === 0){
-    const emptyText = query ? 'Aramanla eşleşen kelime yok.' : (activeDeckId==='all' ? 'Henüz kelime yok. Sağ alttaki + ile ilk kartını ekle.' : 'Bu destede henüz kelime yok.');
+    const emptyText = query ? 'Aramanla eşleşen kelime yok.' : (activeDeckId==='all' ? 'Henüz kelime yok. Sağ alttaki + ile ilk kartını ekle.' : activeDeckId==='__extra' ? 'Ekstra çalışılacak kart yok. Çalış ekranındaki ☆ ile zorlandığın kartları buraya ekleyebilirsin.' : 'Bu destede henüz kelime yok.');
     wordListEl.innerHTML = `<div class="empty-note">${emptyText}</div>`;
     return;
   }
@@ -1100,11 +1143,12 @@ function renderList(){
     return `
     <div class="word-item ${w.learned ? 'learned' : ''}">
       <div class="meta">
-        <div class="term">${escapeHtml(w.term)}<button type="button" class="spk sm" data-say="${escapeHtml(w.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button> ${activeDeckId==='all' ? `<span class="deck-label">· ${escapeHtml(deckName(w.deckId))}</span>` : ''}</div>
+        <div class="term">${escapeHtml(w.term)}<button type="button" class="spk sm" data-say="${escapeHtml(w.term)}" aria-label="Seslendir"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button> ${(activeDeckId==='all'||activeDeckId==='__extra') ? `<span class="deck-label">· ${escapeHtml(deckName(w.deckId))}</span>` : ''}</div>
         <div class="def">${escapeHtml(splitDef(w.def).main)}${splitDef(w.def).note ? `<div class="def-note-l">${escapeHtml(splitDef(w.def).note)}</div>` : ''}</div>
         ${w.ex ? `<div class="ex">${exHtml(w.ex, w.term)}${w.exTr ? ` <span class="ex-tr">— ${escapeHtml(w.exTr)}</span>` : ''}</div>` : (w.exTr ? `<div class="ex-tr">${escapeHtml(w.exTr)}</div>` : '')}
       </div>
       <div class="status">${w.learned ? 'öğrenildi' : 'çalışılıyor'}</div>
+      <button class="star-btn ${w.extra?'on':''}" data-id="${w.id}" title="Ekstra çalış" aria-label="Ekstra çalış">${w.extra?'★':'☆'}</button>
       <button class="edit-btn" data-id="${w.id}" title="Düzenle">✎</button>
       <button class="del" data-id="${w.id}" title="Sil">✕</button>
     </div>`;
@@ -1150,8 +1194,131 @@ function renderList(){
 $('search-input').addEventListener('input', ()=>{ $('search-clear').hidden = !$('search-input').value; renderList(); });
 $('search-clear').addEventListener('click', ()=>{ const i = $('search-input'); i.value = ''; $('search-clear').hidden = true; renderList(); i.focus(); });
 
+/* ---------- Günlük sayaç ---------- */
+function dayKey(off){
+  const d = new Date(); d.setDate(d.getDate() + (off||0));
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function renderDaily(){
+  const el = $('daily-box'); if(!el) return;
+  const names = ['Pz','Pt','Sa','Ça','Pe','Cu','Ct'];
+  const items = []; let max = 1;
+  for(let i=6;i>=0;i--){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const k = dayKey(-i), n = daily[k] || 0; max = Math.max(max, n);
+    items.push({ k, n, l:names[d.getDay()], today:i===0 });
+  }
+  el.innerHTML = `<div class="menu-sec"><span>Bugün çalışılan</span><b>${daily[dayKey()]||0} kart</b></div>
+    <div class="week">${items.map(x=>`<div class="wk ${x.today?'today':''}" title="${x.k}: ${x.n}"><em>${x.n||''}</em><i style="height:${Math.max(4, x.n/max*30)}px"></i><span>${x.l}</span></div>`).join('')}</div>`;
+}
+function bumpDaily(){
+  if(!user) return;
+  const k = dayKey(); daily[k] = (daily[k]||0) + 1;
+  try{ localStorage.setItem('kk_daily_'+user.id, JSON.stringify(daily)); }catch(e){}
+  renderDaily();
+  if(!dailyOk) return;
+  clearTimeout(dailyTimer); dailyTimer = setTimeout(flushDaily, 1500);
+}
+async function flushDaily(){
+  clearTimeout(dailyTimer); dailyTimer = null;
+  if(!user || !dailyOk) return;
+  const k = dayKey();
+  try{ await sb.from('daily_stats').upsert({ user_id:user.id, day:k, studied:daily[k]||0 }, { onConflict:'user_id,day' }); }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden && dailyTimer) flushDaily(); });
+window.addEventListener('pagehide', ()=>{ if(dailyTimer) flushDaily(); });
+
+/* ---------- Ek veriler: günlük sayaç ve notlar ---------- */
+async function loadAux(){
+  try{ daily = JSON.parse(localStorage.getItem('kk_daily_'+user.id) || '{}') || {}; }catch(e){ daily = {}; }
+  try{
+    const r = await sb.from('daily_stats').select('day,studied').gte('day', dayKey(-13));
+    if(r.error) throw r.error;
+    r.data.forEach(x=>{ daily[x.day] = Math.max(daily[x.day]||0, x.studied||0); });
+    dailyOk = true;
+  }catch(e){ dailyOk = false; }
+  try{
+    const r = await sb.from('word_notes').select('*').order('created_at', { ascending:false });
+    if(r.error) throw r.error;
+    notes = r.data.map(x=>({ id:x.id, term:x.term, ctx:x.context||'', created:x.created_at }));
+    notesOk = true;
+  }catch(e){ notesOk = false; notes = []; }
+  renderDaily(); renderNotes();
+}
+
+/* ---------- Ekstra çalış ---------- */
+function curStudyWord(){
+  return studyQueue.length ? (words.find(x=>x.id === studyQueue[studyIndex % studyQueue.length].id) || null) : null;
+}
+function updateExtraBtn(w){
+  const b = $('btn-extra'); if(!b) return;
+  b.textContent = (w && w.extra) ? '★' : '☆';
+  b.classList.toggle('on', !!(w && w.extra));
+  b.disabled = !w;
+}
+function toggleExtra(id){
+  const w = words.find(x=>x.id === id); if(!w) return;
+  if(!extraOk){ toast('Önce SQL güncellemesini çalıştırmalısın (ekstra sütunu eksik)', true); return; }
+  w.extra = !w.extra;
+  toast(w.extra ? '⭐ Ekstra çalışmaya eklendi' : 'Ekstra çalışmadan çıkarıldı');
+  run(()=>sb.from('words').update({ extra:w.extra }).eq('id', w.id), ()=>softRefresh(true));
+  renderDeckBar(); renderList(); updateExtraBtn(curStudyWord());
+}
+$('btn-extra').addEventListener('click', ()=>{ const w = curStudyWord(); if(w) toggleExtra(w.id); });
+wordListEl.addEventListener('click', e=>{ const b = e.target.closest('.star-btn'); if(b) toggleExtra(b.dataset.id); });
+
+/* ---------- Notlar (bilmediğim kelimeler) ---------- */
+function renderNotes(){
+  const box = $('notes-box'); if(!box) return;
+  box.hidden = notes.length === 0;
+  $('notes-count').textContent = notes.length;
+  $('notes-list').innerHTML = notes.map(n=>`
+    <div class="note-item">
+      <div class="n-main"><b>${escapeHtml(n.term)}</b>${n.ctx ? `<span>${escapeHtml(n.ctx)}</span>` : ''}</div>
+      <button type="button" class="n-make" data-act="make" data-id="${n.id}">Kart yap</button>
+      <button type="button" class="n-del" data-act="del" data-id="${n.id}" aria-label="Notu sil">✕</button>
+    </div>`).join('');
+}
+function deleteNote(id){
+  notes = notes.filter(x=>x.id !== id); renderNotes();
+  run(()=>sb.from('word_notes').delete().eq('id', id), ()=>loadAux());
+}
+function afterCardAdded(term){
+  if(!pendingNoteId) return;
+  const n = notes.find(x=>x.id === pendingNoteId);
+  pendingNoteId = null;
+  if(n && normKey(n.term) === normKey(term)) deleteNote(n.id);
+}
+$('notes-head').addEventListener('click', ()=>{ const l = $('notes-list'); l.hidden = !l.hidden; $('notes-box').classList.toggle('open', !l.hidden); });
+$('notes-list').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-act]'); if(!b) return;
+  const n = notes.find(x=>x.id === b.dataset.id); if(!n) return;
+  if(b.dataset.act === 'del'){ deleteNote(n.id); return; }
+  openSheet(true);
+  $('input-term').value = n.term; $('input-ex').value = n.ctx; $('input-def').value = ''; $('input-extr').value = '';
+  pendingNoteId = n.id;
+  setTimeout(()=>$('input-def').focus(), 400);
+});
+$('note-fab').addEventListener('click', ()=>{
+  openSheet(true, noteSheetEl);
+  $('note-term').value = '';
+  const w = views.study.classList.contains('active') ? curStudyWord() : null;
+  $('note-ctx').value = (w && w.ex) ? w.ex.replace(/\*/g,'') : '';
+});
+$('note-close').addEventListener('click', ()=>openSheet(false));
+$('note-form').addEventListener('submit', e=>{
+  e.preventDefault();
+  const term = $('note-term').value.trim(), ctx = $('note-ctx').value.trim();
+  if(!term) return;
+  if(!notesOk){ toast('Notlar için önce SQL tablosunu oluşturmalısın', true); return; }
+  const n = { id:uid(), term:term.slice(0,200), ctx:ctx.slice(0,500), created:new Date().toISOString() };
+  notes.unshift(n); renderNotes(); openSheet(false); toast('Not kaydedildi');
+  run(()=>sb.from('word_notes').insert({ id:n.id, user_id:user.id, term:n.term, context:n.ctx || null }), ()=>{ notes = notes.filter(x=>x.id !== n.id); renderNotes(); });
+});
+
 function pushStats(w){
   if(!w) return;
+  bumpDaily();
   const patch = { learned:w.learned, correct:w.correct, wrong:w.wrong };
   if(modeStatsOk) Object.assign(patch, { test_correct:w.tc||0, test_wrong:w.tw||0, write_correct:w.wc||0, write_wrong:w.ww||0 });
   run(()=>sb.from('words').update(patch).eq('id', w.id));
@@ -1170,7 +1337,7 @@ const studyPositionEl = $('study-position');
 const studyProgressFill = $('study-progress-fill');
 
 function startStudy(){
-  studyQueue = shuffle(getScopedWords().filter(w=>!w.learned));
+  studyQueue = shuffle(activeDeckId === '__extra' ? getScopedWords().slice() : getScopedWords().filter(w=>!w.learned));
   studyIndex = 0;
   renderStudyCard();
 }
@@ -1206,12 +1373,14 @@ function renderStudyCard(){
 
   if(total === 0){
     setCardText('Bu destede kart yok', '', '', '');
+    updateExtraBtn(null);
     studyPositionEl.textContent = 'Kartlarım sekmesinden kelime ekleyerek başla';
     studyProgressFill.style.width = '0%';
     return;
   }
   if(remaining === 0){
     setCardText('🎉 Hepsini bildin!', 'Tebrikler', '', '');
+    updateExtraBtn(null);
     studyPositionEl.textContent = 'Bu destedeki tüm kelimeler öğrenildi olarak işaretlendi';
     studyProgressFill.style.width = '100%';
     return;
@@ -1219,7 +1388,8 @@ function renderStudyCard(){
   const w = studyQueue[studyIndex % studyQueue.length];
   setCardText(w.term, w.def, exHtml(w.ex, w.term), w.exTr, true);
   const learnedCount = total - remaining;
-  studyPositionEl.textContent = `${learnedCount}/${total} öğrenildi · ${remaining} kaldı · ${activeDeckId==='all' ? 'Tümü' : deckName(activeDeckId)}`;
+  studyPositionEl.textContent = `${learnedCount}/${total} öğrenildi · ${remaining} kaldı · Bugün ${daily[dayKey()]||0}`;
+  updateExtraBtn(w);
   studyProgressFill.style.width = (learnedCount/total*100) + '%';
 }
 function toggleFlip(){
@@ -1235,7 +1405,7 @@ $('btn-know').addEventListener('click', ()=>{
   const pos = studyIndex % studyQueue.length;
   const original = words.find(x=>x.id === studyQueue[pos].id);
   if(original){
-    original.learned = true;
+    if(activeDeckId !== '__extra') original.learned = true;
     original.correct = (original.correct||0) + 1;
     pushStats(original);
   }
@@ -1558,7 +1728,7 @@ function renderWrite(){
   writeBody.innerHTML = `
     <div class="write-wrap">
       ${statsPanel('write')}
-      <div class="test-progress">Soru ${writeIndex+1} / ${writeQueue.length} · Doğru: ${writeScore} · ${activeDeckId==='all' ? 'Tümü' : escapeHtml(deckName(activeDeckId))}</div>
+      <div class="test-progress">Soru ${writeIndex+1} / ${writeQueue.length} · Doğru: ${writeScore} · ${escapeHtml(scopeName())}</div>
       <div class="write-prompt">${escapeHtml(splitDef(w.def).main)}</div>${splitDef(w.def).note ? `<div class="write-sub" style="margin-top:-2px">${escapeHtml(splitDef(w.def).note)}</div>` : ''}
       <div class="write-sub">İngilizcesini yaz</div>
       <input type="text" class="write-input" id="write-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="...">
@@ -1614,7 +1784,7 @@ $('btn-export').addEventListener('click', ()=>{
   const scoped = getScopedWords();
   if(scoped.length === 0){ alert('Dışa aktarılacak kelime yok.'); return; }
   const format = $('export-format').value;
-  const scopeLabel = activeDeckId === 'all' ? 'Tumu' : deckName(activeDeckId);
+  const scopeLabel = activeDeckId === 'all' ? 'Tumu' : activeDeckId === '__extra' ? 'Ekstra' : deckName(activeDeckId);
   const safeName = scopeLabel.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, '_');
   const aoa = [['Kelime','Anlam','Örnek Cümle','Örnek Çeviri','Durum']].concat(
     scoped.map(w=>[w.term, w.def, w.ex||'', w.exTr||'', w.learned ? 'öğrenildi' : 'çalışılıyor'])
@@ -1834,27 +2004,32 @@ $('swatches').addEventListener('click', e=>{ const b = e.target.closest('.sw'); 
 const menuEl = $('profile-menu');
 $('btn-profile').addEventListener('click', e=>{ e.stopPropagation(); menuEl.hidden = !menuEl.hidden; });
 document.addEventListener('click', e=>{ if(!menuEl.hidden && !e.target.closest('.profile')) menuEl.hidden = true; });
-const sheetEl = $('add-form');
+const sheetEl = $('add-form'), noteSheetEl = $('note-form');
 function fitSheet(){
-  const vv = window.visualViewport;
-  if(!vv || !sheetEl.classList.contains('open')) return;
+  const el = document.querySelector('.add-form.open'), vv = window.visualViewport;
+  if(!el || !vv) return;
   const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  sheetEl.style.bottom = kb + 'px';
-  sheetEl.style.maxHeight = (vv.height - 12) + 'px';
-  sheetEl.classList.toggle('kb', kb > 120);
+  el.style.bottom = kb + 'px';
+  el.style.maxHeight = (vv.height - 12) + 'px';
+  el.classList.toggle('kb', kb > 120);
 }
 if(window.visualViewport){
   visualViewport.addEventListener('resize', fitSheet);
   visualViewport.addEventListener('scroll', fitSheet);
 }
-sheetEl.addEventListener('focusin', e=>{
+document.addEventListener('focusin', e=>{
+  if(!e.target.closest || !e.target.closest('.add-form')) return;
   setTimeout(()=>{ fitSheet(); e.target.scrollIntoView({ block:'center', behavior:'smooth' }); }, 350);
 });
-function openSheet(open){
-  sheetEl.classList.toggle('open', open); $('sheet-bg').hidden = !open;
+function openSheet(open, el){
+  el = el || sheetEl;
+  document.querySelectorAll('.add-form').forEach(x=>{
+    if(!open || x !== el){ x.classList.remove('open','kb'); x.style.bottom = ''; x.style.maxHeight = ''; }
+  });
+  if(open) el.classList.add('open'); else pendingNoteId = null;
+  $('sheet-bg').hidden = !open;
   document.body.classList.toggle('sheet-open', open);
-  if(!open){ sheetEl.style.bottom = ''; sheetEl.style.maxHeight = ''; sheetEl.classList.remove('kb'); }
-  if(open) setTimeout(()=>{ $('input-term').focus(); fitSheet(); }, 300);
+  if(open) setTimeout(()=>{ (el === noteSheetEl ? $('note-term') : $('input-term')).focus(); fitSheet(); }, 300);
 }
 $('fab').addEventListener('click', ()=>openSheet(true));
 $('sheet-close').addEventListener('click', ()=>openSheet(false));
